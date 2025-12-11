@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"fmt"
 	"log"
 	"net/http"
@@ -9,6 +10,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/postgres"
+	_ "github.com/golang-migrate/migrate/v4/source/file" // <- needed for file://
+	_ "github.com/lib/pq"                                // <- Postgres driver
 )
 
 func main() {
@@ -42,19 +45,40 @@ func main() {
 }
 
 func runMigrations(cfg *config.Config) error {
-	// dsn := fmt.Sprintf("posgres://%s:%s@%s:%d/%s?ssmode=disable",
-	// 	cfg.DBUser, cfg.DBPassword, cfg.DBHost, cfg.DBPort, cfg.DBName)
-
-	// return migrate.New(
-	// 	"file://migrations",
-	// 	&postgres.WithInstance(dsn, &postgres.Config{}),
-	// ).Up()
-
 	dsn := fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=disable",
 		cfg.DBUser, cfg.DBPassword, cfg.DBHost, cfg.DBPort, cfg.DBName)
 
-	m, err := migrate.New(
+	db, err := sql.Open("postgres", dsn)
+	if err != nil {
+		return fmt.Errorf("failed to connect to database: %v", err)
+	}
+
+	if err := db.Ping(); err != nil {
+		return fmt.Errorf("failed to ping DB: %w", err)
+	}
+
+	defer db.Close()
+
+	driver, err := postgres.WithInstance(db, &postgres.Config{})
+	if err != nil {
+		return fmt.Errorf("failed to create postgres driver: %v", err)
+	}
+
+	m, err := migrate.NewWithDatabaseInstance(
 		"file://migrations",
-		&postgres.WithInstance(dsn, *postgres.Config{}),
+		"postgres",
+		driver,
 	)
+
+	if err != nil {
+		return fmt.Errorf("failed to create migrator: %v", err)
+	}
+
+	defer m.Close()
+
+	if err := m.Up(); err != nil && err != migrate.ErrNoChange {
+		return fmt.Errorf("failed to run migration: %v", err)
+	}
+
+	return nil
 }
