@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/ardrianenriquez/ecommerce/internal/config"
+	"github.com/ardrianenriquez/ecommerce/internal/handlers"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/postgres"
@@ -19,7 +20,7 @@ func main() {
 
 	// Run migrations on start up
 	if err := runMigrations(cfg); err != nil {
-		log.Fatal("Migration failed: %v", err)
+		log.Fatalf("Migration failed: %v", err)
 	}
 
 	// Start the server\
@@ -30,6 +31,12 @@ func main() {
 			"message": "pong",
 		})
 	})
+
+	authHandler := handlers.AuthHandler{DB: db}
+	{
+		v1 := r.Group("/v1")
+		v1.POST("/auth/signup", handlers.AuthHandler())
+	}
 
 	r.GET("/users/:id", func(c *gin.Context) {
 		id := c.Param("id")
